@@ -1,0 +1,708 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WiFi Lens</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='%2338bdf8' d='M12 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm-4.2-5.4a6 6 0 0 1 8.4 0l1.4-1.4a8 8 0 0 0-11.2 0l1.4 1.4Zm-2.8-2.8a10 10 0 0 1 14 0l1.4-1.4a12 12 0 0 0-16.8 0L5 11.8Z'/></svg>">
+<style>
+  :root {
+    --bg: #0b0f17; --panel: #121826; --panel-2: #172033; --line: #233049;
+    --text: #e6ebf5; --muted: #8b97ad; --dim: #5d6a82;
+    --accent: #38bdf8; --accent-2: #818cf8;
+    --good: #34d399; --low: #a3e635; --medium: #fbbf24; --high: #fb923c; --critical: #f87171; --info: #94a3b8;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { background: var(--bg); color: var(--text); font: 14px/1.45 "Segoe UI Variable", "Segoe UI", system-ui, sans-serif; display: flex; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+
+  /* Sidebar */
+  aside { width: 220px; flex-shrink: 0; background: #0e1320; border-right: 1px solid var(--line); padding: 20px 12px; display: flex; flex-direction: column; gap: 4px; }
+  .brand { display: flex; align-items: center; gap: 10px; padding: 4px 10px 22px; font-weight: 650; font-size: 17px; letter-spacing: .2px; }
+  .brand svg { width: 26px; height: 26px; }
+  .nav { background: none; border: 0; text-align: left; padding: 10px 12px; border-radius: 10px; color: var(--muted); display: flex; align-items: center; gap: 10px; }
+  .nav:hover { background: var(--panel); color: var(--text); }
+  .nav.active { background: var(--panel-2); color: var(--text); }
+  .nav .count { margin-left: auto; font-size: 12px; color: var(--dim); }
+  .aside-foot { margin-top: auto; font-size: 12px; color: var(--dim); padding: 10px; }
+
+  main { flex: 1; overflow-y: auto; padding: 24px 32px 48px; }
+  header { display: flex; align-items: center; gap: 16px; margin-bottom: 22px; }
+  header h1 { font-size: 22px; margin: 0; font-weight: 600; }
+  header .sub { color: var(--muted); font-size: 13px; }
+  .spacer { flex: 1; }
+  .btn { background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 8px 14px; display: inline-flex; align-items: center; gap: 8px; }
+  .btn:hover { border-color: var(--accent); }
+  .btn.primary { background: linear-gradient(135deg, var(--accent), var(--accent-2)); border: 0; color: #06101f; font-weight: 600; }
+  .btn svg { width: 16px; height: 16px; }
+  .spin svg { animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .grid { display: grid; gap: 16px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; }
+  .card h2 { font-size: 13px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .6px; margin: 0 0 14px; }
+
+  /* Hero (conexión actual) */
+  .hero { display: grid; grid-template-columns: auto 1fr; gap: 28px; align-items: center; }
+  .ring { width: 132px; height: 132px; position: relative; }
+  .ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+  .ring .val { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; }
+  .ring .val b { font-size: 34px; font-weight: 650; display: block; line-height: 1; }
+  .ring .val span { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .6px; }
+  .hero .ssid { font-size: 24px; font-weight: 600; margin: 0 0 4px; }
+  .facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 14px 20px; margin-top: 16px; }
+  .fact .k { font-size: 11px; color: var(--dim); text-transform: uppercase; letter-spacing: .5px; }
+  .fact .v { font-size: 15px; font-weight: 500; margin-top: 2px; }
+
+  .stats { grid-template-columns: repeat(4, 1fr); }
+  .stat .num { font-size: 28px; font-weight: 650; }
+  .stat .lbl { color: var(--muted); font-size: 13px; }
+
+  /* Chips y badges */
+  .badge { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; border: 1px solid currentColor; background: color-mix(in srgb, currentColor 12%, transparent); white-space: nowrap; }
+  .badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .lv-good { color: var(--good); } .lv-low { color: var(--low); } .lv-medium { color: var(--medium); }
+  .lv-high { color: var(--high); } .lv-critical { color: var(--critical); } .lv-info { color: var(--info); }
+  .tag { display: inline-block; padding: 2px 8px; border-radius: 6px; background: var(--panel-2); color: var(--muted); font-size: 12px; margin: 0 4px 4px 0; }
+
+  /* Señal */
+  .bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 16px; vertical-align: middle; }
+  .bars i { width: 4px; background: var(--line); border-radius: 1px; }
+  .bars i.on { background: var(--accent); }
+
+  /* Tabla */
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .5px; color: var(--dim); font-weight: 600; padding: 0 12px 10px; }
+  td { padding: 12px; border-top: 1px solid var(--line); vertical-align: middle; }
+  tr.row { cursor: pointer; }
+  tr.row:hover td { background: var(--panel-2); }
+  tr.detail td { background: #0f1522; padding: 4px 12px 16px; }
+  .name { font-weight: 600; }
+  .muted { color: var(--muted); } .dim { color: var(--dim); font-size: 12px; }
+  .mono { font-family: "Cascadia Mono", Consolas, monospace; font-size: 12px; }
+
+  .finding { display: grid; grid-template-columns: 10px 1fr; gap: 10px; padding: 10px 0; border-top: 1px dashed var(--line); }
+  .finding:first-child { border-top: 0; }
+  .finding .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; margin-top: 6px; }
+  .finding b { display: block; color: var(--text); font-weight: 600; }
+  .finding p { margin: 2px 0 0; color: var(--muted); }
+
+  /* Canales */
+  .chan-wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .chan { display: flex; align-items: flex-end; gap: 6px; height: 130px; padding-top: 4px; }
+  .chan .col { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; }
+  .chan .bar { width: 100%; max-width: 28px; border-radius: 6px 6px 2px 2px; background: linear-gradient(180deg, var(--accent), var(--accent-2)); min-height: 3px; }
+  .chan .bar.zero { background: var(--line); }
+  .chan .bar.mine { background: linear-gradient(180deg, var(--good), #059669); }
+  .chan .lab { font-size: 11px; color: var(--dim); }
+  .chan .n { font-size: 11px; color: var(--muted); }
+
+  .notice { border-radius: 12px; padding: 12px 16px; background: color-mix(in srgb, var(--medium) 10%, transparent); border: 1px solid color-mix(in srgb, var(--medium) 40%, transparent); margin-bottom: 16px; }
+  .empty { color: var(--muted); padding: 24px; text-align: center; }
+  .legal { color: var(--dim); font-size: 12px; margin-top: 28px; }
+  .view { display: none; } .view.active { display: block; }
+  /* Dispositivos */
+  .dev-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 24px; margin-bottom: 16px; }
+  .dev-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
+  .dev { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+  .dev.off { opacity: .55; }
+  .dev .top { display: flex; gap: 12px; align-items: center; }
+  .dev .ico { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--panel-2); color: var(--accent); flex-shrink: 0; }
+  .nav .ic { flex-shrink: 0; opacity: .85; } .nav.active .ic { color: var(--accent); opacity: 1; }
+  .dev .t { min-width: 0; flex: 1; }
+  .dev .t .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dev .edit { background: none; border: 0; color: var(--dim); padding: 2px 4px; font-size: 13px; }
+  .dev .edit:hover { color: var(--accent); }
+  .kvs { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; font-size: 13px; }
+  .kvs span:nth-child(odd) { color: var(--dim); }
+  .dev .finding { padding: 6px 0; }
+  .dev-tools { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+  .search { flex: 1; min-width: 220px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; color: var(--text); font: inherit; outline: none; }
+  .search:focus { border-color: var(--accent); }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { background: var(--panel); border: 1px solid var(--line); color: var(--muted); border-radius: 999px; padding: 5px 12px; font-size: 13px; }
+  .chip.active { background: var(--panel-2); color: var(--text); border-color: var(--accent); }
+  .dev-table td { padding: 9px 10px; white-space: nowrap; }
+  .dev-table tr.detail td { white-space: normal; }
+  .ven { max-width: 200px; overflow: hidden; text-overflow: ellipsis; }
+  @media (max-width: 1150px) { .c-mac { display: none; } }
+  @media (max-width: 980px) { .c-ven { display: none; } .dname .nm { max-width: 170px; } }
+  .dev-table tr.row.off td { opacity: .55; }
+  .dev-table tr.row.sel td { background: var(--panel-2); }
+  .dname { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .dname .ico { width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; background: var(--panel-2); color: var(--accent); flex-shrink: 0; }
+  .dname .nm { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
+  .star { background: none; border: 0; color: var(--dim); padding: 2px; display: grid; place-items: center; }
+  .star.on { color: var(--medium); }
+  .star.on svg { fill: currentColor; }
+  .more { background: none; border: 0; color: var(--dim); border-radius: 6px; padding: 2px 6px; font-size: 18px; line-height: 1; }
+  .more:hover { color: var(--text); background: var(--line); }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: var(--good); }
+  .dot.off { background: var(--dim); }
+  .trust { font-size: 11px; padding: 1px 7px; border-radius: 6px; margin-left: 6px; font-weight: 600; }
+  .trust.known { color: var(--good); background: color-mix(in srgb, var(--good) 14%, transparent); }
+  .trust.unknown { color: var(--critical); background: color-mix(in srgb, var(--critical) 14%, transparent); }
+  .trust.new { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+  .rename { background: var(--bg); border: 1px solid var(--accent); border-radius: 6px; color: var(--text); font: inherit; padding: 3px 8px; width: 220px; }
+  .ctx { position: fixed; z-index: 50; min-width: 220px; background: #151d2e; border: 1px solid var(--line); border-radius: 12px; padding: 6px; box-shadow: 0 12px 32px rgba(0,0,0,.5); }
+  .ctx button { display: flex; align-items: center; gap: 10px; width: 100%; background: none; border: 0; text-align: left; padding: 8px 10px; border-radius: 8px; color: var(--text); font-size: 13px; }
+  .ctx button:hover { background: var(--panel-2); }
+  .ctx button.danger { color: var(--critical); }
+  .ctx hr { border: 0; border-top: 1px solid var(--line); margin: 5px 4px; }
+  .ctx .ic { color: var(--muted); }
+  .progress { height: 3px; background: var(--line); border-radius: 3px; overflow: hidden; margin-bottom: 16px; }
+  .progress i { display: block; height: 100%; width: 40%; background: linear-gradient(90deg, var(--accent), var(--accent-2)); animation: slide 1.2s ease-in-out infinite; }
+  @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+  @media (max-width: 900px) { .stats { grid-template-columns: repeat(2, 1fr); } .chan-wrap { grid-template-columns: 1fr; } aside { width: 64px; } .nav span, .brand span, .nav .count, .aside-foot { display: none; } }
+</style>
+</head>
+<body>
+<aside>
+  <div class="brand">
+    <svg viewBox="0 0 24 24"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#38bdf8"/><stop offset="1" stop-color="#818cf8"/></linearGradient></defs><path fill="url(#g)" d="M12 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm-4.2-5.4a6 6 0 0 1 8.4 0l1.4-1.4a8 8 0 0 0-11.2 0l1.4 1.4Zm-2.8-2.8a10 10 0 0 1 14 0l1.4-1.4a12 12 0 0 0-16.8 0L5 11.8Z"/></svg>
+    <span>WiFi Lens</span>
+  </div>
+  <button class="nav active" data-view="overview"><i data-icon="dashboard"></i><span>Resumen</span></button>
+  <button class="nav" data-view="nearby"><i data-icon="wifi"></i><span>Redes cercanas</span><em class="count" id="c-nearby"></em></button>
+  <button class="nav" data-view="saved"><i data-icon="bookmark"></i><span>Redes guardadas</span><em class="count" id="c-saved"></em></button>
+  <button class="nav" data-view="devices"><i data-icon="devices"></i><span>Dispositivos</span><em class="count" id="c-devices"></em></button>
+  <button class="nav" data-view="router"><i data-icon="router"></i><span>Router</span></button>
+  <button class="nav" data-view="speed"><i data-icon="gauge"></i><span>Velocidad</span></button>
+  <button class="nav" data-view="history"><i data-icon="history"></i><span>Historial</span></button>
+  <div class="aside-foot" id="adapter"></div>
+</aside>
+
+<main>
+  <header>
+    <div>
+      <h1 id="title">Resumen</h1>
+      <div class="sub" id="scanned">Escaneando…</div>
+    </div>
+    <div class="spacer"></div>
+    <button class="btn" id="pdf"><i data-icon="file" data-size="16"></i><span>Informe PDF</span></button>
+    <button class="btn primary" id="refresh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-2.6-6.4M21 3v6h-6"/></svg>Actualizar</button>
+  </header>
+
+  <div id="notice"></div>
+
+  <!-- RESUMEN -->
+  <section class="view active" id="v-overview">
+    <div class="grid">
+      <div class="card hero" id="hero"></div>
+      <div class="grid stats" id="stats"></div>
+      <div class="card">
+        <h2>Ocupación de canales</h2>
+        <div class="chan-wrap">
+          <div><div class="dim">2.4 GHz</div><div class="chan" id="ch24"></div></div>
+          <div><div class="dim">5 GHz</div><div class="chan" id="ch5"></div></div>
+        </div>
+      </div>
+      <div class="card"><h2>Hallazgos de tu red (conexión + router)</h2><div id="hero-findings"></div></div>
+    </div>
+  </section>
+
+  <!-- CERCANAS -->
+  <section class="view" id="v-nearby">
+    <div class="card" style="padding:12px 8px">
+      <table>
+        <thead><tr><th>Red</th><th>Señal</th><th>Banda / Canal</th><th>Seguridad</th><th>Riesgo</th></tr></thead>
+        <tbody id="nearby"></tbody>
+      </table>
+    </div>
+    <p class="dim">"Actualizar" pide a Windows un escaneo nuevo (tarda unos 5 s). La actualización automática cada 30 s usa el último escaneo de Windows.</p>
+  </section>
+
+  <!-- GUARDADAS -->
+  <section class="view" id="v-saved">
+    <div class="card" style="padding:12px 8px">
+      <table>
+        <thead><tr><th>Red guardada</th><th>Estado</th><th>Seguridad que acepta</th><th>Conexión automática</th><th>Riesgo</th></tr></thead>
+        <tbody id="saved"></tbody>
+      </table>
+    </div>
+    <p class="dim">Estas son las redes que tu equipo recuerda. "Última vez" se registra desde que usas WiFi Lens (se guarda en data/history.json, solo en tu equipo).</p>
+  </section>
+
+  <!-- ROUTER -->
+  <section class="view" id="v-router">
+    <div class="dev-head"><div class="dim">Revisa lo que tu router expone a tu red: puertos, panel web, UPnP, WPS y modo de seguridad. No prueba contraseñas.</div><div class="spacer"></div><button class="btn primary" id="rt-scan">Revisar router</button></div>
+    <div id="rt-progress"></div>
+    <div id="rt-body"><div class="empty">Pulsa "Revisar router". Tarda unos 5 segundos.</div></div>
+  </section>
+
+  <!-- VELOCIDAD -->
+  <section class="view" id="v-speed">
+    <div class="dev-head"><div class="dim">Mide la latencia a tu router y a Internet, y la velocidad de descarga y subida (servidores de prueba de Cloudflare). Tarda unos 25 s y consume ~200 MB.</div><div class="spacer"></div><button class="btn primary" id="sp-run">Iniciar test</button></div>
+    <div id="sp-progress"></div>
+    <div class="grid stats" id="sp-tiles"></div>
+    <div id="sp-note" style="margin-top:12px"></div>
+    <div class="card" style="margin-top:16px"><h2>Tests anteriores</h2><div id="sp-prev"><div class="muted">Sin tests todavía.</div></div></div>
+  </section>
+
+  <!-- HISTORIAL -->
+  <section class="view" id="v-history">
+    <div id="hi-body"><div class="empty">Cargando historial…</div></div>
+  </section>
+
+  <!-- DISPOSITIVOS -->
+  <section class="view" id="v-devices">
+    <div class="dev-head">
+      <div><div class="dim">Red</div><div id="dev-net">—</div></div>
+      <div><div class="dim">Último escaneo</div><div id="dev-when">Aún no escaneada</div></div>
+      <div class="spacer"></div>
+      <button class="btn primary" id="dev-scan">Escanear dispositivos</button>
+    </div>
+    <div id="dev-progress"></div>
+    <div id="dev-oui"></div>
+    <div class="dev-tools">
+      <input id="dev-q" class="search" placeholder="Buscar por nombre, IP, MAC o fabricante">
+      <div class="chips" id="dev-filter">
+        <button class="chip active" data-f="all">Todos</button><button class="chip" data-f="fav">Favoritos</button>
+        <button class="chip" data-f="review">Sin revisar</button><button class="chip" data-f="unknown">No reconocidos</button><button class="chip" data-f="offline">Desconectados</button>
+      </div>
+    </div>
+    <div class="card" style="padding:6px 8px">
+      <table class="dev-table"><thead><tr><th style="width:30px"></th><th>Dispositivo</th><th>IP</th><th class="c-mac">MAC</th><th class="c-ven">Fabricante</th><th>Estado</th><th>Riesgo</th><th style="width:36px"></th></tr></thead>
+      <tbody id="dev-grid"><tr><td colspan="8" class="empty">Pulsa "Escanear dispositivos" para ver qué hay conectado a tu red. Tarda unos 10–20 segundos.</td></tr></tbody></table>
+    </div>
+    <p class="dim">Clic en una fila para ver detalles. Clic derecho (o ⋯) para renombrar, marcar como favorito, indicar si lo reconoces, copiar IP/MAC u olvidarlo.</p>
+    <div id="ctx" class="ctx" hidden></div>
+  </section>
+
+  <p class="legal">WiFi Lens solo analiza tu propia red: lee lo que Windows ya sabe y, al escanear dispositivos, hace ping y comprueba unos pocos puertos comunes en tu subred local. No captura tráfico ni muestra contraseñas. Úsalo en tus redes o con permiso.</p>
+</main>
+
+<script src="/icons.js"></script>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const LV = { good: 'Seguro', low: 'Riesgo bajo', medium: 'Riesgo medio', high: 'Riesgo alto', critical: 'Crítico', info: 'Info' };
+const LV_COLOR = { good: 'var(--good)', low: 'var(--low)', medium: 'var(--medium)', high: 'var(--high)', critical: 'var(--critical)' };
+const TITLES = { overview: 'Resumen', nearby: 'Redes cercanas', saved: 'Redes guardadas', devices: 'Dispositivos en tu red', router: 'Revisión del router', history: 'Historial de conexiones', speed: 'Test de velocidad' };
+let data = null;
+
+document.querySelectorAll('.nav').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.nav').forEach(x => x.classList.toggle('active', x === b));
+  document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === 'v-' + b.dataset.view));
+  $('#title').textContent = TITLES[b.dataset.view];
+});
+
+const badge = lv => `<span class="badge lv-${lv}">${LV[lv]}</span>`;
+const bars = sig => { const n = sig >= 80 ? 4 : sig >= 60 ? 3 : sig >= 40 ? 2 : sig > 0 ? 1 : 0; return `<span class="bars">${[6, 9, 12, 16].map((h, i) => `<i style="height:${h}px" class="${i < n ? 'on' : ''}"></i>`).join('')}</span>`; };
+const findings = list => list.length ? list.map(f => `<div class="finding lv-${f.level}"><span class="dot"></span><div><b>${esc(f.title)}</b><p>${esc(f.detail)}</p></div></div>`).join('') : '<div class="muted">Sin hallazgos.</div>';
+const ago = iso => { if (!iso) return '—'; const m = Math.round((Date.now() - new Date(iso)) / 60000); if (m < 1) return 'ahora'; if (m < 60) return `hace ${m} min`; const h = Math.round(m / 60); if (h < 24) return `hace ${h} h`; return `hace ${Math.round(h / 24)} d`; };
+
+function ring(score, lv) {
+  const r = 56, c = 2 * Math.PI * r, off = c * (1 - score / 100);
+  return `<div class="ring"><svg viewBox="0 0 132 132"><circle cx="66" cy="66" r="${r}" stroke="#233049" stroke-width="10" fill="none"/>
+    <circle cx="66" cy="66" r="${r}" stroke="${LV_COLOR[lv] || 'var(--accent)'}" stroke-width="10" fill="none" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${off}" style="transition:stroke-dashoffset .8s"/></svg>
+    <div class="val"><div><b>${score}</b><span>seguridad</span></div></div></div>`;
+}
+
+function renderOverview() {
+  const i = data.interface;
+  if (i.connected) {
+    $('#hero').innerHTML = ring(i.score, i.risk) + `<div>
+      <div class="dim">Conectado ahora</div>
+      <p class="ssid">${esc(i.ssid)} ${badge(i.risk)}</p>
+      <div class="facts">
+        <div class="fact"><div class="k">Señal</div><div class="v">${bars(i.signal)} ${i.signal}%${i.rssi ? ` <span class="dim">${i.rssi} dBm</span>` : ''}</div></div>
+        <div class="fact"><div class="k">Banda / canal</div><div class="v">${esc(i.band)} · ${i.channel ?? '—'}</div></div>
+        <div class="fact"><div class="k">Estándar</div><div class="v">${esc(i.radio)}</div></div>
+        <div class="fact"><div class="k">Seguridad</div><div class="v">${esc(i.auth)} · ${esc(i.cipher)}</div></div>
+        <div class="fact"><div class="k">Velocidad enlace</div><div class="v">↓${i.rxMbps ?? '—'} ↑${i.txMbps ?? '—'} Mbps</div></div>
+        <div class="fact"><div class="k">Router (BSSID)</div><div class="v mono">${esc(i.bssid)}</div></div>
+      </div></div>`;
+    $('#hero-findings').innerHTML = findings(i.findings) + (i.routerChecked ? '' : '<div class="dim" style="margin-top:8px">Revisando el router… la puntuación se completará en unos segundos.</div>');
+    if (!i.routerChecked) setTimeout(() => load(), 8000);
+  } else {
+    $('#hero').innerHTML = `<div class="empty" style="grid-column:1/-1">No estás conectado a ninguna red WiFi${i.adapter ? '' : ' (no se encontró adaptador WiFi)'}.</div>`;
+    $('#hero-findings').innerHTML = '<div class="muted">—</div>';
+  }
+  const nets = data.networks, risky = nets.filter(n => ['high', 'critical'].includes(n.risk)).length;
+  const savedRisky = data.profiles.filter(p => ['high', 'critical', 'medium'].includes(p.risk)).length;
+  $('#stats').innerHTML = [
+    [nets.length, 'redes cercanas'],
+    [risky, 'cercanas inseguras', risky ? 'var(--critical)' : ''],
+    [data.profiles.length, 'redes guardadas'],
+    [savedRisky, 'guardadas con riesgo', savedRisky ? 'var(--high)' : ''],
+  ].map(([n, l, c]) => `<div class="card stat"><div class="num" style="${c ? `color:${c}` : ''}">${n}</div><div class="lbl">${l}</div></div>`).join('');
+
+  const pc = data.perChannel, mine = i.channel;
+  const draw = (chs) => { const max = Math.max(1, ...chs.map(c => pc[c] || 0)); return chs.map(c => { const n = pc[c] || 0;
+    return `<div class="col"><span class="n">${n || ''}</span><div class="bar ${n ? '' : 'zero'} ${c === mine ? 'mine' : ''}" style="height:${n ? 10 + (n / max) * 70 : 3}px" title="Canal ${c}: ${n} AP"></div><span class="lab">${c}</span></div>`; }).join(''); };
+  $('#ch24').innerHTML = draw([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
+  const ch5 = [36, 40, 44, 48, 52, 56, 60, 64, 100, 108, 116, 132, 149, 153, 157, 161, 165];
+  Object.keys(pc).map(Number).filter(c => c > 14 && !ch5.includes(c)).forEach(c => ch5.push(c));
+  $('#ch5').innerHTML = draw(ch5.sort((a, b) => a - b));
+}
+
+function toggleRow(tr) { const d = tr.nextElementSibling; d.hidden = !d.hidden; }
+
+function renderNearby() {
+  const tb = $('#nearby');
+  if (!data.networks.length) { tb.innerHTML = '<tr><td colspan="5" class="empty">No se ven redes. Revisa que el WiFi esté encendido.</td></tr>'; return; }
+  tb.innerHTML = data.networks.map(n => `
+    <tr class="row" onclick="toggleRow(this)">
+      <td><div class="name">${n.ssid ? esc(n.ssid) : '<i class="muted">(red oculta)</i>'} ${n.ssid === data.interface.ssid ? '<span class="tag">conectado</span>' : ''}</div><div class="dim">${n.bssids.length} punto(s) de acceso</div></td>
+      <td>${bars(n.signal)} ${n.signal ?? '—'}%</td>
+      <td>${esc(n.band || '—')} · ${n.channel ?? '—'}<div class="dim">${esc(n.radio || '')}</div></td>
+      <td>${esc(n.auth)}<div class="dim">${esc(n.cipher)}</div></td>
+      <td>${badge(n.risk)}</td>
+    </tr>
+    <tr class="detail" hidden><td colspan="5">
+      ${findings(n.findings)}
+      <div style="margin-top:10px">${n.wps != null ? `<span class="tag">WPS: ${n.wps ? 'activado' : 'no'}</span><span class="tag">PMF: ${esc(n.pmf)}</span>` : ''}${n.bssids.map(a => `<span class="tag mono">${esc(a.bssid)} · ${a.signal}% · ch ${a.channel}${a.stations != null ? ` · ${a.stations} disp.` : ''}${a.channelUse != null ? ` · uso ${a.channelUse}%` : ''}</span>`).join('')}</div>
+    </td></tr>`).join('');
+}
+
+function renderSaved() {
+  const tb = $('#saved');
+  if (!data.profiles.length) { tb.innerHTML = '<tr><td colspan="5" class="empty">Este equipo no tiene redes guardadas.</td></tr>'; return; }
+  const order = { critical: 0, high: 1, medium: 2, low: 3, good: 4 };
+  tb.innerHTML = [...data.profiles].sort((a, b) => (b.current - a.current) || (order[a.risk] - order[b.risk])).map(p => `
+    <tr class="row" onclick="toggleRow(this)">
+      <td><div class="name">${esc(p.name)}</div><div class="dim">Última vez: ${p.current ? 'conectado ahora' : ago(p.lastConnected)}</div></td>
+      <td>${p.current ? '<span class="tag" style="color:var(--good)">Conectado</span>' : p.inRange ? '<span class="tag">En alcance</span>' : '<span class="tag">Fuera de alcance</span>'}</td>
+      <td>${esc(p.authSummary)}</td>
+      <td>${p.autoConnect ? 'Sí' : 'No'}</td>
+      <td>${badge(p.risk)}</td>
+    </tr>
+    <tr class="detail" hidden><td colspan="5">
+      ${findings(p.findings)}
+      <div style="margin-top:10px">${p.security.map(s => `<span class="tag">${esc(s.auth)} · ${esc(s.cipher)}</span>`).join('')}
+        <span class="tag">MAC aleatoria: ${esc(p.macRandom || '—')}</span><span class="tag">Clave guardada: ${p.keyPresent ? 'sí' : 'no'}</span></div>
+    </td></tr>`).join('');
+}
+
+let loading = false;
+async function load(fresh = false) {
+  if (loading) return; loading = true;
+  const btn = $('#refresh'); btn.classList.add('spin'); btn.disabled = true;
+  if (fresh) $('#scanned').textContent = 'Buscando redes cercanas…';
+  try {
+    const r = await fetch('/api/scan' + (fresh ? '?fresh=1' : '')); data = await r.json();
+    if (data.error) throw new Error(data.error);
+    $('#notice').innerHTML = (data.locationBlocked ? '<div class="notice">Windows bloquea la lista de redes cercanas. Activa <b>Configuración → Privacidad → Ubicación</b> y permite el acceso a aplicaciones de escritorio.</div>' : '') +
+      (data.twinAlerts || []).map(a => `<div class="notice" style="border-color:${LV_COLOR[a.level]};background:color-mix(in srgb, ${LV_COLOR[a.level]} 12%, transparent);display:flex;gap:14px;align-items:center">
+        <div style="flex:1"><b>⚠ ${esc(a.title)}</b><div class="muted">${esc(a.detail)} <span class="mono">MAC ${esc(a.bssid)} · ${a.rssi} dBm</span></div></div>
+        ${a.canTrust ? `<button class="btn" data-ssid="${esc(a.ssid)}" data-bssid="${esc(a.bssid)}" onclick="trustAp(this)">Es mío</button>` : ''}</div>`).join('');
+    $('#scanned').textContent = 'Último escaneo: ' + new Date(data.scannedAt).toLocaleTimeString();
+    $('#adapter').textContent = data.interface.adapter || '';
+    $('#c-nearby').textContent = data.networks.length; $('#c-saved').textContent = data.profiles.length;
+    renderOverview(); renderNearby(); renderSaved();
+  } catch (e) {
+    $('#notice').innerHTML = `<div class="notice">No se pudo leer el WiFi: ${esc(e.message)}</div>`;
+  } finally { btn.classList.remove('spin'); btn.disabled = false; loading = false; }
+}
+// ---------- Dispositivos ----------
+const ICON = { 'Router': 'router', 'Este equipo': 'laptop', 'iPhone / iPad': 'phone', 'Impresora': 'printer', 'Cámara': 'camera', 'TV / multimedia': 'tv', 'Apple': 'laptop', 'Ordenador': 'monitor', 'Hogar inteligente': 'bulb', 'Móvil / tablet': 'phone', 'Móvil (probable)': 'phone', 'Desconocido': 'help' };
+let devData = null, devBusy = false;
+
+function renderDevices() {
+  const d = devData;
+  $('#dev-net').textContent = `${d.network.cidr} · tu IP ${d.network.myIp}`;
+  $('#dev-when').textContent = `${new Date(d.scannedAt).toLocaleTimeString()} (${d.seconds} s)`;
+  $('#c-devices').textContent = d.devices.length;
+  $('#dev-oui').innerHTML = d.oui.installed ? '' : `<div class="notice" style="display:flex;gap:16px;align-items:center;flex-wrap:wrap">
+    <div style="flex:1;min-width:240px">Para ver el <b>fabricante</b> de cada dispositivo (Samsung, Apple, TP-Link…) hace falta la base de datos pública de fabricantes de MAC (archivo de texto de ~3 MB de Wireshark/IEEE). Se descarga una vez y se guarda en <span class="mono">data/oui.txt</span>.</div>
+    <button class="btn" id="oui-dl">Descargar base de fabricantes</button></div>`;
+  if ($('#oui-dl')) $('#oui-dl').onclick = downloadOui;
+  drawDeviceRows();
+}
+
+let devFilter = 'all', devOpen = new Set(), editing = null;
+const devName = x => x.alias || x.hostname || (x.vendor && !x.vendor.startsWith('MAC privada') ? x.vendor : '') || x.type;
+const allDevices = () => devData ? [...devData.devices, ...devData.offline] : [];
+const findDev = key => allDevices().find(x => x.key === key);
+
+function trustTag(x) {
+  if (x.trust === 'known') return '<span class="trust known">Lo reconozco</span>';
+  if (x.trust === 'unknown') return '<span class="trust unknown">No lo reconozco</span>';
+  if (x.isNew) return '<span class="trust new">Nuevo</span>';
+  return '';
+}
+
+function drawDeviceRows() {
+  if (!devData) return;
+  const q = ($('#dev-q').value || '').toLowerCase().trim();
+  let list = allDevices().filter(x => {
+    if (devFilter === 'fav' && !x.favorite) return false;
+    if (devFilter === 'review' && (x.trust || x.isSelf || x.isGateway)) return false;
+    if (devFilter === 'unknown' && x.trust !== 'unknown') return false;
+    if (devFilter === 'offline' && x.online) return false;
+    return !q || [devName(x), x.ip, x.mac, x.vendor, x.type, x.hostname].join(' ').toLowerCase().includes(q);
+  });
+  const rank = x => (x.favorite ? 0 : 1) * 10 + (x.online ? 0 : 5) + (x.isGateway ? 0 : x.isSelf ? 1 : 2);
+  const ipn = ip => (ip || '0.0.0.0').split('.').reduce((a, b) => a * 256 + +b, 0);
+  list.sort((a, b) => rank(a) - rank(b) || ipn(a.ip) - ipn(b.ip));
+  if (!list.length) { $('#dev-grid').innerHTML = '<tr><td colspan="8" class="empty">Ningún dispositivo coincide.</td></tr>'; return; }
+  $('#dev-grid').innerHTML = list.map(x => {
+    const k = esc(x.key), open = devOpen.has(x.key);
+    const fnd = x.findings || [];
+    const shown = x.isGateway ? fnd.filter(f => f.level !== 'info' && f.level !== 'good').slice(0, 3) : fnd;
+    return `
+    <tr class="row ${x.online ? '' : 'off'} ${open ? 'sel' : ''}" data-key="${k}">
+      <td><button class="star ${x.favorite ? 'on' : ''}" title="${x.favorite ? 'Quitar de favoritos' : 'Marcar como favorito'}" data-act="fav">${icon('star', 16)}</button></td>
+      <td><div class="dname"><div class="ico">${icon(ICON[x.type] || 'help', 17)}</div><div style="min-width:0">
+        ${editing === x.key ? `<input class="rename" id="rename-input" value="${esc(x.alias || '')}" placeholder="${esc(devName(x))}">` : `<div class="nm" title="${esc(devName(x))}">${esc(devName(x))}${trustTag(x)}</div>`}
+        <div class="dim">${esc(x.type)}</div></div></div></td>
+      <td class="mono">${esc(x.ip || '—')}</td>
+      <td class="mono c-mac">${esc(x.mac || '—')}</td>
+      <td class="c-ven"><div class="ven" title="${esc(x.vendor || '')}">${esc(x.vendor || '—')}</div></td>
+      <td>${x.online ? '<span class="dot"></span>En línea' : `<span class="dot off"></span>${ago(x.lastSeen)}`}</td>
+      <td>${x.online ? badge(x.risk) : ''}</td>
+      <td><button class="more" title="Opciones" data-act="menu">⋯</button></td>
+    </tr>
+    <tr class="detail" ${open ? '' : 'hidden'}><td colspan="8">
+      <div class="kvs" style="grid-template-columns:auto 1fr auto 1fr;max-width:720px;margin:6px 0 10px">
+        <span>Nombre de red</span><span>${esc(x.hostname || '—')}</span><span>Visto por primera vez</span><span>${x.firstSeen ? new Date(x.firstSeen).toLocaleString() : '—'}</span>
+        <span>Tipo</span><span>${esc(x.type)}</span><span>Última vez</span><span>${x.online ? 'ahora' : (x.lastSeen ? new Date(x.lastSeen).toLocaleString() : '—')}</span>
+      </div>
+      ${x.portNames?.length ? `<div style="margin-bottom:6px">${x.portNames.map(p => `<span class="tag">${p.port} · ${esc(p.name)}</span>`).join('')}</div>` : ''}
+      ${shown.length ? findings(shown) : (x.online ? '<div class="muted">Sin problemas detectados.</div>' : '')}
+      ${x.isGateway ? `<button class="btn" style="margin-top:8px" onclick="goTo('router')">${icon('router', 15)} Ver la revisión completa del router</button>` : ''}
+    </td></tr>`;
+  }).join('');
+  const inp = $('#rename-input');
+  if (inp) {
+    inp.focus(); inp.select();
+    inp.onkeydown = e => { if (e.key === 'Enter') saveRename(inp.value); if (e.key === 'Escape') { editing = null; drawDeviceRows(); } };
+    inp.onblur = () => editing && saveRename(inp.value);
+    inp.onclick = e => e.stopPropagation();
+  }
+}
+
+async function setMeta(key, meta) {
+  const r = await fetch('/api/devices/meta', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key, ...meta }) });
+  const j = await r.json();
+  if (j.devices) devData = j; else { const x = findDev(key); if (x) Object.assign(x, j.meta || {}); }
+  renderDevices();
+}
+function saveRename(v) { const key = editing; editing = null; setMeta(key, { alias: v.trim() }); }
+
+function openMenu(x, px, py) {
+  const m = $('#ctx');
+  const item = (act, ic, label, cls = '') => `<button data-act="${act}" class="${cls}">${icon(ic, 15)}<span>${label}</span></button>`;
+  m.innerHTML = item('rename', 'pencil', 'Renombrar') +
+    item('fav', 'star', x.favorite ? 'Quitar de favoritos' : 'Marcar como favorito') + '<hr>' +
+    (x.trust === 'known' ? item('untrust', 'help', 'Quitar "Lo reconozco"') : item('known', 'check', 'Lo reconozco')) +
+    (x.trust === 'unknown' ? item('untrust', 'help', 'Quitar "No lo reconozco"') : item('unknown', 'alert', 'No lo reconozco')) + '<hr>' +
+    item('copyip', 'copy', 'Copiar IP') + (x.mac ? item('copymac', 'copy', 'Copiar MAC') : '') +
+    (x.isSelf || x.isGateway ? '' : '<hr>' + item('forget', 'trash', 'Olvidar dispositivo', 'danger'));
+  m.hidden = false;
+  const w = m.offsetWidth, hgt = m.offsetHeight;
+  m.style.left = Math.min(px, innerWidth - w - 8) + 'px';
+  m.style.top = Math.min(py, innerHeight - hgt - 8) + 'px';
+  m.onclick = async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    m.hidden = true;
+    const a = b.dataset.act;
+    if (a === 'rename') { editing = x.key; drawDeviceRows(); }
+    else if (a === 'fav') setMeta(x.key, { favorite: !x.favorite });
+    else if (a === 'known' || a === 'unknown') setMeta(x.key, { trust: a });
+    else if (a === 'untrust') setMeta(x.key, { trust: '' });
+    else if (a === 'copyip') navigator.clipboard.writeText(x.ip);
+    else if (a === 'copymac') navigator.clipboard.writeText(x.mac);
+    else if (a === 'forget' && confirm(`¿Olvidar "${devName(x)}"? Se borra su nombre y su historial. Si sigue conectado, volverá a aparecer como nuevo.`)) setMeta(x.key, { forget: true });
+  };
+}
+
+$('#dev-grid').addEventListener('click', e => {
+  const tr = e.target.closest('tr.row'); if (!tr) return;
+  const x = findDev(tr.dataset.key); if (!x) return;
+  const act = e.target.closest('[data-act]')?.dataset.act;
+  if (act === 'fav') return setMeta(x.key, { favorite: !x.favorite });
+  if (act === 'menu') { const r = e.target.getBoundingClientRect(); return openMenu(x, r.left - 180, r.bottom + 4); }
+  if (editing) return;
+  devOpen.has(x.key) ? devOpen.delete(x.key) : devOpen.add(x.key);
+  drawDeviceRows();
+});
+$('#dev-grid').addEventListener('contextmenu', e => {
+  const tr = e.target.closest('tr.row'); if (!tr) return;
+  e.preventDefault();
+  const x = findDev(tr.dataset.key); if (x) openMenu(x, e.clientX, e.clientY);
+});
+document.addEventListener('click', e => { if (!e.target.closest('#ctx') && !e.target.closest('[data-act="menu"]')) $('#ctx').hidden = true; });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') $('#ctx').hidden = true; });
+window.addEventListener('scroll', () => ($('#ctx').hidden = true), true);
+$('#dev-q').addEventListener('input', drawDeviceRows);
+$('#dev-filter').addEventListener('click', e => {
+  const b = e.target.closest('.chip'); if (!b) return;
+  devFilter = b.dataset.f;
+  document.querySelectorAll('#dev-filter .chip').forEach(c => c.classList.toggle('active', c === b));
+  drawDeviceRows();
+});
+
+async function scanDevices() {
+  if (devBusy) return; devBusy = true;
+  const btn = $('#dev-scan'); btn.disabled = true; btn.textContent = 'Escaneando…';
+  $('#dev-progress').innerHTML = '<div class="progress"><i></i></div>';
+  try {
+    const r = await fetch('/api/devices'); const j = await r.json();
+    if (j.error) throw new Error(j.error);
+    devData = j; renderDevices();
+  } catch (e) { $('#dev-grid').innerHTML = `<tr><td colspan="8"><div class="notice">No se pudo escanear: ${esc(e.message)}</div></td></tr>`; }
+  finally { devBusy = false; btn.disabled = false; btn.textContent = 'Escanear dispositivos'; $('#dev-progress').innerHTML = ''; }
+}
+
+async function downloadOui() {
+  const b = $('#oui-dl'); b.disabled = true; b.textContent = 'Descargando…';
+  try {
+    const j = await (await fetch('/api/oui', { method: 'POST' })).json();
+    if (j.error) throw new Error(j.error);
+    b.textContent = `Listo (${j.entries.toLocaleString()} fabricantes)`;
+    scanDevices();
+  } catch (e) { b.disabled = false; b.textContent = 'Reintentar descarga'; alert('No se pudo descargar: ' + e.message); }
+}
+
+
+$('#dev-scan').onclick = scanDevices;
+document.querySelector('.nav[data-view="devices"]').addEventListener('click', () => { if (!devData && !devBusy) scanDevices(); });
+
+// ---------- Router ----------
+let rtBusy = false, rtData = null;
+async function reviewRouter() {
+  if (rtBusy) return; rtBusy = true;
+  const b = $('#rt-scan'); b.disabled = true; b.textContent = 'Revisando…';
+  $('#rt-progress').innerHTML = '<div class="progress"><i></i></div>';
+  try {
+    const r = await (await fetch('/api/router')).json();
+    if (r.error) throw new Error(r.error);
+    rtData = r; load();
+    const ident = [r.manufacturer, r.model].filter(Boolean).join(' ') || r.vendor || 'Fabricante desconocido';
+    $('#rt-body').innerHTML = `
+      <div class="grid">
+        <div class="card hero">${ring(r.score, r.risk)}<div>
+          <div class="dim">Tu router</div>
+          <p class="ssid">${esc(ident)} ${badge(r.risk)}</p>
+          <div class="facts">
+            <div class="fact"><div class="k">IP</div><div class="v mono">${esc(r.gateway)}</div></div>
+            <div class="fact"><div class="k">MAC</div><div class="v mono">${esc(r.mac || '—')}</div></div>
+            <div class="fact"><div class="k">Panel web</div><div class="v">${r.web.url ? `<a href="${esc(r.web.url)}" target="_blank" style="color:var(--accent)">${esc(r.web.url)}</a>` : 'No encontrado'}</div></div>
+            <div class="fact"><div class="k">UPnP</div><div class="v">${r.upnp.active ? 'Activado' : 'No responde'}</div></div>
+            <div class="fact"><div class="k">Puertos abiertos</div><div class="v">${r.openPorts.length ? r.openPorts.map(p => `<span class="tag">${p.port} · ${esc(p.name)}</span>`).join('') : 'Ninguno de los revisados'}</div></div>
+          </div></div></div>
+        <div class="card"><h2>Tus redes WiFi en este router</h2>
+          <table><thead><tr><th>Red</th><th>Banda</th><th>Seguridad anunciada</th><th>WPA antiguo</th><th>PMF</th><th>WPS</th></tr></thead><tbody>
+          ${r.networks.map(n => `<tr><td class="name">${esc(n.ssid)}<div class="dim mono">${esc(n.bssid)}</div></td><td>${n.freqMHz > 4000 ? '5 GHz' : '2.4 GHz'}</td>
+            <td>${esc(n.akm.map(a => a === 'PSK' ? 'WPA2-Personal' : a === 'SAE' ? 'WPA3-Personal' : a).join(' + '))} · ${esc(n.pairwise.join('/'))}</td>
+            <td>${n.wpa1 ? '<span class="lv-medium">Sí</span>' : 'No'}</td><td>${esc(n.pmf)}</td><td>${n.wps ? '<span class="lv-high">Activado</span>' : 'No'}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">No se detectaron redes de este router.</td></tr>'}
+          </tbody></table></div>
+        <div class="card"><h2>Hallazgos y recomendaciones</h2>${findings(r.findings)}</div>
+      </div>`;
+  } catch (e) { $('#rt-body').innerHTML = `<div class="notice">No se pudo revisar el router: ${esc(e.message)}</div>`; }
+  finally { rtBusy = false; b.disabled = false; b.textContent = 'Revisar router'; $('#rt-progress').innerHTML = ''; }
+}
+$('#rt-scan').onclick = reviewRouter;
+document.querySelector('.nav[data-view="router"]').addEventListener('click', () => { if (!rtData && !rtBusy) reviewRouter(); });
+
+// ---------- Historial ----------
+const fmtDur = m => m == null ? '—' : m < 60 ? `${m} min` : m < 1440 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${Math.floor(m / 1440)} d ${Math.floor((m % 1440) / 60)} h`;
+const fmtDate = iso => new Date(iso).toLocaleString([], { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+function sparkline(samples) {
+  if (samples.length < 2) return '<div class="muted">Aún no hay suficientes muestras. WiFi Lens guarda la señal cada 30 s mientras está abierto.</div>';
+  const W = 800, H = 120, t0 = new Date(samples[0].t).getTime(), t1 = new Date(samples.at(-1).t).getTime() || t0 + 1;
+  const x = s => ((new Date(s.t) - t0) / Math.max(1, t1 - t0)) * W, y = s => H - (s.signal / 100) * H;
+  const pts = samples.map(s => `${x(s).toFixed(1)},${y(s).toFixed(1)}`).join(' ');
+  return `<svg viewBox="0 0 ${W} ${H + 20}" style="width:100%;height:150px">
+    ${[25, 50, 75].map(v => `<line x1="0" x2="${W}" y1="${H - v / 100 * H}" y2="${H - v / 100 * H}" stroke="#233049" stroke-dasharray="3 4"/><text x="4" y="${H - v / 100 * H - 3}" fill="#5d6a82" font-size="10">${v}%</text>`).join('')}
+    <polyline points="${pts}" fill="none" stroke="url(#gl)" stroke-width="2.2" stroke-linejoin="round"/>
+    <defs><linearGradient id="gl"><stop offset="0" stop-color="#38bdf8"/><stop offset="1" stop-color="#818cf8"/></linearGradient></defs>
+    <text x="0" y="${H + 16}" fill="#5d6a82" font-size="11">${new Date(t0).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</text>
+    <text x="${W}" y="${H + 16}" fill="#5d6a82" font-size="11" text-anchor="end">${new Date(t1).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</text></svg>`;
+}
+
+let hiLoaded = false;
+async function loadHistory() {
+  try {
+    const h = await (await fetch('/api/history')).json();
+    if (h.error) throw new Error(h.error);
+    hiLoaded = true;
+    $('#hi-body').innerHTML = `
+      <div class="grid">
+        <div class="card"><h2>Redes a las que te has conectado</h2>
+          <table><thead><tr><th>Red</th><th>Conexiones</th><th>Tiempo registrado</th><th>Última conexión</th><th>Fallos</th><th>Señal media</th></tr></thead><tbody>
+          ${h.networks.map(n => `<tr><td class="name">${esc(n.ssid)}<div class="dim">${esc(n.auth || '')}</div></td><td>${n.connections}</td><td>${fmtDur(n.minutes)}</td>
+            <td>${n.last ? fmtDate(n.last) : '—'}<div class="dim">${n.last ? ago(n.last) : ''}</div></td><td>${n.failures ? `<span class="lv-medium">${n.failures}</span>` : '0'}</td>
+            <td>${n.quality ? `${bars(n.quality.avgSignal)} ${n.quality.avgSignal}%<div class="dim">mín ${n.quality.minSignal}% · ${n.quality.samples} muestras</div>` : '<span class="dim">sin muestras</span>'}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">Sin conexiones registradas.</td></tr>'}
+          </tbody></table>
+          <p class="dim">Datos del registro de eventos de Windows desde el ${h.firstEvent ? new Date(h.firstEvent).toLocaleDateString() : '—'}. La señal media solo existe desde que usas WiFi Lens.</p></div>
+        <div class="card"><h2>Señal en las últimas 24 h</h2>${sparkline(h.samples24h)}</div>
+        <div class="card"><h2>Sesiones recientes</h2>
+          <table><thead><tr><th>Red</th><th>Inicio</th><th>Duración</th><th>Cómo terminó</th></tr></thead><tbody>
+          ${h.sessions.slice(0, 60).map(s => `<tr><td class="name">${esc(s.ssid)}<div class="dim">${esc(s.phy || '')} · ${esc(s.auth || '')}</div></td><td>${fmtDate(s.start)}</td>
+            <td>${s.ongoing ? `<span class="lv-good">En curso · ${fmtDur(s.minutes)}</span>` : fmtDur(s.minutes)}</td><td class="muted">${s.ongoing ? '—' : esc(s.endReason || '—')}</td></tr>`).join('')}
+          </tbody></table></div>
+        ${h.failures.length ? `<div class="card"><h2>Intentos fallidos</h2><table><tbody>
+          ${h.failures.slice(0, 30).map(f => `<tr><td class="name">${esc(f.ssid)}</td><td>${fmtDate(f.t)}</td><td class="muted">${esc(f.reason)}</td></tr>`).join('')}</tbody></table></div>` : ''}
+      </div>`;
+  } catch (e) { $('#hi-body').innerHTML = `<div class="notice">No se pudo leer el historial: ${esc(e.message)}</div>`; }
+}
+document.querySelector('.nav[data-view="history"]').addEventListener('click', () => loadHistory());
+
+// ---------- Redes falsas ----------
+async function trustAp(btn) {
+  await fetch('/api/twins/trust', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ssid: btn.dataset.ssid, bssid: btn.dataset.bssid }) });
+  load();
+}
+
+// ---------- Velocidad ----------
+function speedTiles(r) {
+  const t = (v, l, c = '') => `<div class="card stat"><div class="num" style="${c}">${v}</div><div class="lbl">${l}</div></div>`;
+  const pingColor = ms => ms == null ? '' : ms < 30 ? 'color:var(--good)' : ms < 80 ? 'color:var(--medium)' : 'color:var(--critical)';
+  return t(`${r.down.mbps}<small style="font-size:14px"> Mbps</small>`, 'Descarga') + t(`${r.up.mbps}<small style="font-size:14px"> Mbps</small>`, 'Subida') +
+    t(`${r.router?.avg ?? '—'}<small style="font-size:14px"> ms</small>`, `Latencia al router · pérdida ${r.router?.loss ?? '—'}%`, pingColor(r.router?.avg)) +
+    t(`${r.internet?.avg ?? '—'}<small style="font-size:14px"> ms</small>`, `Latencia a Internet · jitter ${r.internet?.jitter ?? '—'} ms`, pingColor(r.internet?.avg));
+}
+function speedPrev(list) {
+  if (!list?.length) return '<div class="muted">Sin tests todavía.</div>';
+  return `<table><thead><tr><th>Fecha</th><th>Red</th><th>Descarga</th><th>Subida</th><th>Router</th><th>Internet</th></tr></thead><tbody>
+    ${list.map(r => `<tr><td>${fmtDate(r.t)}</td><td>${esc(r.ssid || '—')}</td><td>${r.down.mbps} Mbps</td><td>${r.up.mbps} Mbps</td><td>${r.router?.avg ?? '—'} ms</td><td>${r.internet?.avg ?? '—'} ms</td></tr>`).join('')}</tbody></table>`;
+}
+async function runSpeed() {
+  const b = $('#sp-run'); b.disabled = true; b.textContent = 'Midiendo…';
+  $('#sp-progress').innerHTML = '<div class="progress"><i></i></div>';
+  try {
+    const j = await (await fetch('/api/speed', { method: 'POST' })).json();
+    if (j.error) throw new Error(j.error);
+    const r = j.result;
+    $('#sp-tiles').innerHTML = speedTiles(r);
+    const notes = [];
+    if (r.error) notes.push(r.error);
+    if (r.router?.loss > 0) notes.push(`Se perdieron paquetes hacia el router (${r.router.loss}%): la conexión WiFi es inestable. Acércate al router o cambia de canal.`);
+    if (r.router?.avg > 20) notes.push('La latencia al router es alta para una red local: hay interferencias o señal débil.');
+    if (r.linkMbps && r.down.mbps && r.down.mbps > r.linkMbps * 0.6) notes.push(`La descarga se acerca a la velocidad del enlace WiFi (${r.linkMbps} Mbps): el WiFi puede estar limitando. Prueba en 5 GHz o más cerca del router.`);
+    $('#sp-note').innerHTML = notes.map(n => `<div class="notice">${esc(n)}</div>`).join('');
+    $('#sp-prev').innerHTML = speedPrev([r, ...j.previous]);
+  } catch (e) { $('#sp-note').innerHTML = `<div class="notice">No se pudo completar el test: ${esc(e.message)}</div>`; }
+  finally { b.disabled = false; b.textContent = 'Iniciar test'; $('#sp-progress').innerHTML = ''; }
+}
+$('#sp-run').onclick = runSpeed;
+document.querySelector('.nav[data-view="speed"]').addEventListener('click', async () => {
+  const j = await (await fetch('/api/speed')).json();
+  if (j.previous?.length && !$('#sp-tiles').innerHTML) { $('#sp-tiles').innerHTML = speedTiles(j.previous[0]); }
+  $('#sp-prev').innerHTML = speedPrev(j.previous);
+});
+
+// ---------- Informe PDF ----------
+$('#pdf').onclick = async () => {
+  if (window.wifilens?.exportPdf) {
+    const b = $('#pdf'); b.disabled = true; b.querySelector('span').textContent = 'Generando…';
+    try { await window.wifilens.exportPdf(); } finally { b.disabled = false; b.querySelector('span').textContent = 'Informe PDF'; }
+  } else window.open('/report.html', '_blank');
+};
+
+// Navegación desde la app de escritorio (p. ej. al pulsar una notificación)
+window.goTo = view => document.querySelector(`.nav[data-view="${view}"]`)?.click();
+
+paintIcons();
+$('#refresh').onclick = () => load(true);
+load(true);
+setInterval(load, 30000);
+</script>
+</body>
+</html>

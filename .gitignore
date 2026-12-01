@@ -1,0 +1,15 @@
+# Dependencias y compilados
+node_modules/
+dist/
+
+# Datos locales de cada usuario (redes, dispositivos, historial, velocidad, base de fabricantes)
+data/
+
+# Accesos directos con rutas locales
+*.lnk
+
+# Varios
+*.log
+*.pdf
+.DS_Store
+Thumbs.db

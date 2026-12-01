@@ -1,0 +1,19 @@
+{
+  "name": "wifi-lens",
+  "productName": "WiFi Lens",
+  "version": "1.0.0",
+  "description": "Analizador de seguridad WiFi para Windows",
+  "main": "main.js",
+  "author": "b3ntzsec",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "web": "node server.js",
+    "icon": "electron build/make-icon.js",
+    "oui": "node -e \"require('./devices').downloadOui().then(r=>console.log('Base de fabricantes:',r.entries))\""
+  },
+  "devDependencies": {
+    "electron": "^45.5.0"
+  },
+  "private": true
+}

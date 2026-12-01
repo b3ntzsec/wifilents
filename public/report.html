@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Informe de seguridad WiFi</title>
+<style>
+  @page { size: A4; margin: 16mm 14mm; }
+  * { box-sizing: border-box; }
+  body { font: 11pt/1.45 "Segoe UI", system-ui, sans-serif; color: #1b2333; margin: 0; background: #fff; }
+  .wrap { max-width: 800px; margin: 0 auto; padding: 24px; }
+  h1 { font-size: 22pt; margin: 0; }
+  h2 { font-size: 13pt; margin: 26px 0 8px; padding-bottom: 4px; border-bottom: 2px solid #e3e8f0; break-after: avoid; }
+  .sub { color: #66728a; }
+  .top { display: flex; justify-content: space-between; align-items: center; gap: 20px; border-bottom: 3px solid #38bdf8; padding-bottom: 14px; }
+  .score { text-align: center; }
+  .score b { font-size: 30pt; display: block; line-height: 1; }
+  table { width: 100%; border-collapse: collapse; font-size: 9.5pt; }
+  th { text-align: left; color: #66728a; font-weight: 600; border-bottom: 1px solid #d5dce8; padding: 5px 6px; }
+  td { border-bottom: 1px solid #edf0f5; padding: 5px 6px; vertical-align: top; }
+  tr { break-inside: avoid; }
+  .lv { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 8.5pt; font-weight: 600; color: #fff; white-space: nowrap; }
+  .lv-critical { background: #dc2626; } .lv-high { background: #ea580c; } .lv-medium { background: #d97706; }
+  .lv-low { background: #65a30d; } .lv-good { background: #059669; } .lv-info { background: #64748b; }
+  .rec { display: grid; grid-template-columns: 90px 1fr; gap: 10px; padding: 7px 0; border-bottom: 1px solid #edf0f5; break-inside: avoid; }
+  .rec b { display: block; }
+  .rec p { margin: 1px 0 0; color: #4a5568; }
+  .kv { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px 18px; }
+  .kv div span { display: block; color: #66728a; font-size: 8.5pt; text-transform: uppercase; letter-spacing: .4px; }
+  .kv div span.lv { display: inline-block; font-size: 8.5pt; color: #fff; text-transform: none; letter-spacing: 0; }
+  .kv div span.mono { display: inline; text-transform: none; color: inherit; font-size: 9pt; letter-spacing: 0; }
+  .mono { font-family: Consolas, monospace; font-size: 9pt; }
+  .foot { margin-top: 28px; color: #8a94a8; font-size: 8.5pt; }
+  .toolbar { position: sticky; top: 0; background: #0b0f17; color: #e6ebf5; padding: 10px 24px; display: flex; gap: 12px; align-items: center; }
+  .toolbar button { background: #38bdf8; border: 0; border-radius: 8px; padding: 7px 14px; font-weight: 600; cursor: pointer; }
+  @media print { .toolbar { display: none; } .wrap { padding: 0; } }
+</style>
+</head>
+<body>
+<div class="toolbar" id="toolbar"><span id="status">Preparando informe… (escanea dispositivos y router, ~20 s)</span><span style="flex:1"></span><button onclick="print()">Imprimir / Guardar como PDF</button></div>
+<div class="wrap" id="out"></div>
+<script>
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const LV = { good: 'Seguro', low: 'Riesgo bajo', medium: 'Riesgo medio', high: 'Riesgo alto', critical: 'Crítico', info: 'Info' };
+const ORDER = { critical: 0, high: 1, medium: 2, low: 3, info: 4, good: 5 };
+const lv = l => `<span class="lv lv-${l}">${LV[l]}</span>`;
+const get = async u => { try { const j = await (await fetch(u, u.includes('speed') && u.endsWith('run') ? { method: 'POST' } : {})).json(); return j.error ? null : j; } catch { return null; } };
+
+async function build() {
+  // Primero el router, para que la puntuación de la red ya lo incluya
+  const [router, devs, hist, speed] = await Promise.all([get('/api/router'), get('/api/devices?cached=1'), get('/api/history'), get('/api/speed')]);
+  const scan = await get('/api/scan');
+  const i = scan?.interface || {};
+  // Todas las recomendaciones, de la más grave a la menos, sin repetir
+  const recs = []; const seen = new Set();
+  const add = (where, list) => (list || []).forEach(f => { if (f.level === 'good') return; const k = f.title; if (seen.has(k)) return; seen.add(k); recs.push({ ...f, where }); });
+  add('Tu red (conexión y router)', i.findings);
+  add('Router', router?.findings);
+  (scan?.twinAlerts || []).forEach(a => add('Redes falsas', [a]));
+  (scan?.profiles || []).forEach(p => add(`Red guardada "${p.name}"`, p.findings));
+  (devs?.devices || []).forEach(d => add(`Dispositivo ${d.alias || d.hostname || d.vendor || d.ip}`, d.findings));
+  recs.sort((a, b) => ORDER[a.level] - ORDER[b.level]);
+  const serious = recs.filter(r => ['critical', 'high', 'medium'].includes(r.level));
+  const overall = i.score ?? router?.score ?? null;
+  const overallLv = overall == null ? 'info' : overall >= 90 ? 'good' : overall >= 75 ? 'low' : overall >= 50 ? 'medium' : overall >= 30 ? 'high' : 'critical';
+  const last = speed?.previous?.[0];
+
+  $out = document.getElementById('out');
+  $out.innerHTML = `
+  <div class="top">
+    <div><h1>Informe de seguridad WiFi</h1><div class="sub">${new Date().toLocaleString()} · Generado por WiFi Lens</div></div>
+    <div class="score"><b>${overall ?? '—'}</b>${lv(overallLv)}<div class="sub" style="font-size:8.5pt">puntuación global</div></div>
+  </div>
+
+  <h2>Resumen</h2>
+  <p>${serious.length ? `Se encontraron <b>${serious.length}</b> puntos a corregir (${serious.filter(r => r.level === 'critical').length} críticos, ${serious.filter(r => r.level === 'high').length} altos, ${serious.filter(r => r.level === 'medium').length} medios).` : 'No se encontraron problemas importantes.'}
+  ${devs ? ` Hay <b>${devs.devices.length}</b> dispositivos conectados a la red.` : ''}
+  ${scan?.twinAlerts?.length ? ` <b>Atención: se detectaron ${scan.twinAlerts.length} posibles redes falsas con el nombre de tus redes.</b>` : ''}</p>
+
+  <h2>Conexión actual</h2>
+  ${i.connected ? `<div class="kv">
+    <div><span>Red</span>${esc(i.ssid)} ${lv(i.risk)}</div><div><span>Seguridad</span>${esc(i.auth)} · ${esc(i.cipher)}</div><div><span>Banda / canal</span>${esc(i.band)} · ${i.channel}</div>
+    <div><span>Señal</span>${i.signal}% (${i.rssi} dBm)</div><div><span>Estándar</span>${esc(i.radio)}</div><div><span>Velocidad enlace</span>${i.rxMbps} Mbps</div>
+  </div>` : '<p>No conectado.</p>'}
+
+  ${router ? `<h2>Router</h2><div class="kv">
+    <div><span>Equipo</span>${esc([router.manufacturer, router.model].filter(Boolean).join(' ') || router.vendor || '—')}</div><div><span>IP / MAC</span><span class="mono" style="display:inline">${esc(router.gateway)} · ${esc(router.mac)}</span></div><div><span>Puntuación</span>${router.score} ${lv(router.risk)}</div>
+    <div><span>Puertos abiertos</span>${router.openPorts.map(p => `${p.port} (${esc(p.name)})`).join(', ') || 'ninguno'}</div><div><span>UPnP</span>${router.upnp.active ? 'activado' : 'no responde'}</div><div><span>WPS</span>${router.networks.some(n => n.wps) ? 'activado' : 'no anunciado'}</div>
+  </div>
+  <table style="margin-top:10px"><thead><tr><th>Red</th><th>Banda</th><th>Seguridad</th><th>WPA antiguo</th><th>PMF</th></tr></thead><tbody>
+    ${router.networks.map(n => `<tr><td>${esc(n.ssid)}</td><td>${n.freqMHz > 4000 ? '5 GHz' : '2.4 GHz'}</td><td>${esc(n.akm.join(' + '))} · ${esc(n.pairwise.join('/'))}</td><td>${n.wpa1 ? 'Sí' : 'No'}</td><td>${esc(n.pmf)}</td></tr>`).join('')}</tbody></table>` : ''}
+
+  <h2>Recomendaciones (de más a menos urgente)</h2>
+  ${recs.map(r => `<div class="rec"><div>${lv(r.level)}</div><div><b>${esc(r.title)}</b><span class="sub" style="font-size:8.5pt">${esc(r.where)}</span><p>${esc(r.detail)}</p></div></div>`).join('') || '<p>Nada que recomendar.</p>'}
+
+  ${devs ? `<h2>Dispositivos en la red (${devs.devices.length})</h2>
+  <table><thead><tr><th>Nombre / tipo</th><th>IP</th><th>MAC</th><th>Fabricante</th><th>Puertos</th><th>Riesgo</th></tr></thead><tbody>
+    ${devs.devices.map(d => `<tr><td>${esc(d.alias || d.hostname || d.type)}<div class="sub" style="font-size:8.5pt">${esc(d.type)}</div></td><td class="mono">${esc(d.ip)}</td><td class="mono">${esc(d.mac)}</td><td>${esc(d.vendor || '—')}</td><td>${d.ports.join(', ') || '—'}</td><td>${lv(d.risk)}</td></tr>`).join('')}</tbody></table>` : ''}
+
+  <h2>Redes guardadas en este equipo</h2>
+  <table><thead><tr><th>Red</th><th>Seguridad que acepta</th><th>Conexión automática</th><th>Última conexión</th><th>Riesgo</th></tr></thead><tbody>
+    ${(scan?.profiles || []).map(p => `<tr><td>${esc(p.name)}</td><td>${esc(p.authSummary)}</td><td>${p.autoConnect ? 'Sí' : 'No'}</td><td>${p.lastConnected ? new Date(p.lastConnected).toLocaleDateString() : '—'}</td><td>${lv(p.risk)}</td></tr>`).join('')}</tbody></table>
+
+  <h2>Redes cercanas (${scan?.networks.length || 0})</h2>
+  <table><thead><tr><th>Red</th><th>Señal</th><th>Banda / canal</th><th>Seguridad</th><th>Riesgo</th></tr></thead><tbody>
+    ${(scan?.networks || []).map(n => `<tr><td>${esc(n.ssid || '(oculta)')}</td><td>${n.signal}%</td><td>${esc(n.band)} · ${n.channel}</td><td>${esc(n.auth)} · ${esc(n.cipher)}${n.wps ? ' · WPS' : ''}</td><td>${lv(n.risk)}</td></tr>`).join('')}</tbody></table>
+
+  ${last ? `<h2>Último test de velocidad</h2><div class="kv">
+    <div><span>Fecha</span>${new Date(last.t).toLocaleString()}</div><div><span>Descarga</span>${last.down.mbps} Mbps</div><div><span>Subida</span>${last.up.mbps} Mbps</div>
+    <div><span>Latencia router</span>${last.router?.avg ?? '—'} ms (pérdida ${last.router?.loss ?? '—'}%)</div><div><span>Latencia Internet</span>${last.internet?.avg ?? '—'} ms · jitter ${last.internet?.jitter ?? '—'} ms</div><div><span>Red</span>${esc(last.ssid)}</div>
+  </div>` : ''}
+
+  ${hist ? `<h2>Historial de conexiones</h2>
+  <table><thead><tr><th>Red</th><th>Conexiones</th><th>Última</th><th>Fallos</th><th>Señal media</th></tr></thead><tbody>
+    ${hist.networks.map(n => `<tr><td>${esc(n.ssid)}</td><td>${n.connections}</td><td>${n.last ? new Date(n.last).toLocaleDateString() : '—'}</td><td>${n.failures}</td><td>${n.quality ? n.quality.avgSignal + '%' : '—'}</td></tr>`).join('')}</tbody></table>
+  <p class="sub" style="font-size:8.5pt">Registro de Windows desde el ${hist.firstEvent ? new Date(hist.firstEvent).toLocaleDateString() : '—'}.</p>` : ''}
+
+  <div class="foot">Análisis de solo lectura de la red propia: no se probaron contraseñas ni se capturó tráfico.</div>`;
+  document.getElementById('status').textContent = 'Informe listo.';
+  window.reportReady = true;
+}
+build();
+</script>
+</body>
+</html>
