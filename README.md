@@ -71,10 +71,6 @@ Al cerrar la ventana, la app sigue en la **bandeja del sistema** vigilando tu re
 | `main.js`, `preload.js` | App de escritorio (Electron): ventana, bandeja, alertas, PDF |
 | `public/` | Interfaz, informe e iconos |
 
-## Autor
-
-[b3ntzsec](https://github.com/b3ntzsec)
-
 ## Licencia
 
 [MIT](LICENSE)
